@@ -1,0 +1,161 @@
+"""FastAPI application entrypoint."""
+
+from __future__ import annotations
+
+import logging
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.config import settings
+from app.logging_config import configure_logging, text_fingerprint
+from app.metrics import (
+    HTTP_REQUEST_LATENCY_SECONDS,
+    HTTP_REQUESTS_TOTAL,
+    MODEL_LOAD_FAILURES_TOTAL,
+    MODEL_PREDICTIONS_TOTAL,
+)
+from app.model_loader import ModelLoadError, TicketClassifier
+from app.schemas import ErrorResponse, HealthResponse, PredictionResponse, TicketPredictionRequest
+
+configure_logging(settings.log_level)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    classifier = TicketClassifier(settings.model_path)
+    try:
+        classifier.load()
+        logger.info("model_loaded path=%s metadata=%s", settings.model_path, classifier.metadata)
+    except ModelLoadError as exc:
+        MODEL_LOAD_FAILURES_TOTAL.inc()
+        logger.warning("model_not_loaded path=%s error=%s", settings.model_path, exc)
+    app.state.classifier = classifier
+    yield
+
+
+app = FastAPI(
+    title="MLOps Ticket Triage Platform",
+    description="Support ticket classification API with training, metrics, and deployment assets.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+
+@app.middleware("http")
+async def metrics_middleware(request: Request, call_next):
+    start_time = time.perf_counter()
+    endpoint = request.url.path
+    status_code = 500
+
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        route = request.scope.get("route")
+        if route is not None and getattr(route, "path", None):
+            endpoint = route.path
+        return response
+    finally:
+        elapsed = time.perf_counter() - start_time
+        HTTP_REQUESTS_TOTAL.labels(
+            method=request.method,
+            endpoint=endpoint,
+            status_code=str(status_code),
+        ).inc()
+        HTTP_REQUEST_LATENCY_SECONDS.labels(
+            method=request.method,
+            endpoint=endpoint,
+        ).observe(elapsed)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": "validation_error",
+                "message": "Request validation failed",
+                "details": jsonable_encoder(exc.errors()),
+            }
+        },
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(_request: Request, exc: StarletteHTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": {
+                "code": "http_error",
+                "message": exc.detail,
+            }
+        },
+    )
+
+
+@app.get("/health", response_model=HealthResponse)
+async def health(request: Request) -> HealthResponse:
+    classifier: TicketClassifier = request.app.state.classifier
+    metadata = classifier.metadata
+    return HealthResponse(
+        status="ok" if classifier.is_loaded else "degraded",
+        model_loaded=classifier.is_loaded,
+        model_path=str(classifier.model_path),
+        model_version=metadata.get("model_version"),
+    )
+
+
+@app.post(
+    "/predict",
+    response_model=PredictionResponse,
+    responses={422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+async def predict(payload: TicketPredictionRequest, request: Request) -> PredictionResponse:
+    classifier: TicketClassifier = request.app.state.classifier
+    if not classifier.is_loaded:
+        try:
+            classifier.load()
+        except ModelLoadError as exc:
+            MODEL_LOAD_FAILURES_TOTAL.inc()
+            raise HTTPException(status_code=503, detail="Model artifact is not available") from exc
+
+    prediction = classifier.predict(payload.text)
+    MODEL_PREDICTIONS_TOTAL.labels(category=prediction.category).inc()
+
+    metadata = classifier.metadata
+    if settings.log_prediction_text:
+        logger.info(
+            "prediction_completed category=%s confidence=%.4f text=%r",
+            prediction.category,
+            prediction.confidence,
+            payload.text,
+        )
+    else:
+        logger.info(
+            "prediction_completed category=%s confidence=%.4f text_length=%d text_sha256=%s",
+            prediction.category,
+            prediction.confidence,
+            len(payload.text),
+            text_fingerprint(payload.text),
+        )
+
+    return PredictionResponse(
+        category=prediction.category,
+        confidence=prediction.confidence,
+        model_version=str(metadata.get("model_version", "unknown")),
+        scores=prediction.scores,
+    )
+
+
+@app.get("/metrics")
+async def metrics() -> Response:
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
