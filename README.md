@@ -22,16 +22,19 @@ flowchart LR
     B --> D[Metrics report: JSON]
     C --> E[FastAPI inference service]
     E --> F[/predict]
-    E --> G[/health]
-    E --> H[/metrics]
-    H --> I[Prometheus scrape]
-    E --> J[Docker image]
-    J --> K[Docker Compose]
-    J --> L[Kubernetes]
-    J --> M[AWS ECS via Terraform skeleton]
-    N[GitHub Actions] --> B
-    N --> O[pytest and ruff]
-    N --> J
+    E --> G[/quality/evaluate]
+    E --> H[/health]
+    E --> I[/metrics]
+    C --> J[Quality gate CLI]
+    J --> K[Markdown readiness report]
+    I --> L[Prometheus scrape]
+    E --> M[Docker image]
+    M --> N[Docker Compose]
+    M --> O[Kubernetes]
+    M --> P[AWS ECS via Terraform skeleton]
+    Q[GitHub Actions template] --> B
+    Q --> R[pytest and ruff]
+    Q --> M
 ```
 
 ## Technical Architecture
@@ -40,8 +43,9 @@ flowchart LR
 - **Model:** scikit-learn `TfidfVectorizer` plus logistic regression
 - **Artifact:** joblib bundle with model and metadata in `models/`
 - **API:** FastAPI service with typed request/response schemas
+- **Quality gates:** labeled-ticket evaluation through CLI and `POST /quality/evaluate`
 - **Observability:** Prometheus-compatible `/metrics`, health checks, structured logs
-- **Automation:** Makefile, pytest, ruff, GitHub Actions
+- **Automation:** Makefile, pytest, ruff, GitHub Actions template
 - **Packaging:** Dockerfile and Docker Compose
 - **Deployment:** Kubernetes manifests and AWS ECS Terraform skeleton
 
@@ -76,6 +80,24 @@ Optional lint:
 ```bash
 make lint
 ```
+
+## Run the Model Quality Gate
+
+The repo includes a deterministic labeled-ticket manifest in
+`samples/quality_gate_manifest.json`. The gate trains the model, evaluates the
+manifest, writes JSON plus Markdown reports, and exits non-zero when thresholds
+are blocked.
+
+```bash
+make quality-gate
+```
+
+Tracked reviewer artifact:
+
+- `reports/quality_gate_report.md`
+
+API parity is available through `POST /quality/evaluate` for online release
+checks against the loaded model.
 
 ## Run the API Locally
 
@@ -174,16 +196,23 @@ Local development does not require cloud credentials.
 
 ## CI/CD
 
-The GitHub Actions workflow in `.github/workflows/ci.yml` runs:
+The workflow template in `docs/github-actions/ci.yml` runs:
 
 1. dependency installation
 2. `ruff check`
 3. `pytest`
 4. model training
-5. Docker image build
+5. model quality gate
 
-This validates that the code, tests, training pipeline, and container build stay healthy
-on every pull request and push to `main`.
+This validates that the code, tests, training pipeline, and model quality gate stay healthy
+on every pull request and push to `main` once activated.
+
+To activate it as a real GitHub Actions workflow, copy it to
+`.github/workflows/ci.yml` after refreshing the GitHub token with workflow scope:
+
+```bash
+gh auth refresh -h github.com -s workflow
+```
 
 ## Monitoring
 
@@ -193,6 +222,7 @@ The API exposes Prometheus-compatible metrics at `/metrics`, including:
 - `http_request_latency_seconds`
 - `model_predictions_total`
 - `model_load_failures_total`
+- `ticket_triage_quality_gate_reviews_total`
 
 Prediction logs do not store raw ticket text by default. They include category,
 confidence, text length, and a short SHA-256 fingerprint. Set
@@ -224,6 +254,7 @@ confidence, text length, and a short SHA-256 fingerprint. Set
 - Model artifact packaging
 - Metrics report generation
 - Model loading smoke tests
+- Model quality gate for release readiness
 - Inference service health checks
 - Monitoring hooks for runtime and prediction behavior
 
@@ -245,4 +276,3 @@ confidence, text length, and a short SHA-256 fingerprint. Set
 - Add blue/green or canary deployment.
 - Add batch inference for historical tickets.
 - Add semantic embeddings or transformer-based models after baseline validation.
-

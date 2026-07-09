@@ -1,0 +1,51 @@
+{
+  "thresholds": {
+    "min_accuracy": 0.9,
+    "min_macro_f1": 0.9,
+    "min_category_recall": 0.8,
+    "min_confidence": 0.45,
+    "max_low_confidence_rate": 0.35
+  },
+  "examples": [
+    {
+      "text": "I was charged twice for my subscription this month and need billing help.",
+      "expected_category": "billing"
+    },
+    {
+      "text": "My invoice includes an unexpected fee after the plan changed.",
+      "expected_category": "billing"
+    },
+    {
+      "text": "API requests keep timing out from our integration after the deploy.",
+      "expected_category": "technical_issue"
+    },
+    {
+      "text": "The dashboard shows a server error whenever I upload a report file.",
+      "expected_category": "technical_issue"
+    },
+    {
+      "text": "I cannot log into my account after resetting my password.",
+      "expected_category": "account_access"
+    },
+    {
+      "text": "The two factor authentication code is not working for my user.",
+      "expected_category": "account_access"
+    },
+    {
+      "text": "Please add dark mode to the admin dashboard for our team.",
+      "expected_category": "feature_request"
+    },
+    {
+      "text": "We need a bulk user import feature for onboarding new employees.",
+      "expected_category": "feature_request"
+    },
+    {
+      "text": "I have a general question and need the correct documentation page.",
+      "expected_category": "other"
+    },
+    {
+      "text": "Please update the company name on our workspace profile.",
+      "expected_category": "other"
+    }
+  ]
+}

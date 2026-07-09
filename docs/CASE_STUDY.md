@@ -23,10 +23,12 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - **Synthetic data generation** makes the project self-contained for demos and tests.
 - **joblib artifacts** package the trained pipeline plus metadata.
 - **Prometheus metrics** expose request counts, latency, load failures, and prediction counts.
+- **A model quality gate** evaluates labeled tickets before release and produces a Markdown
+  readiness report that reviewers can inspect without rerunning the service.
 - **Docker and Docker Compose** make the service portable for local and CI runs.
 - **Kubernetes manifests** define deployment, service discovery, probes, resources, and HPA.
 - **Terraform AWS ECS skeleton** shows how container infrastructure can be provisioned.
-- **GitHub Actions** runs linting, tests, training, and Docker image build validation.
+- **A GitHub Actions template** documents lint, test, training, and quality-gate validation.
 
 ## Tradeoffs
 
@@ -43,6 +45,8 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 
 - Missing model artifact: `/health` reports `degraded` and `/predict` returns HTTP 503.
 - Invalid input: FastAPI validation returns a structured 422 response.
+- Quality regression: `make quality-gate` exits non-zero when accuracy, macro F1,
+  per-category recall, or confidence thresholds are missed.
 - Model drift: predictions may become less reliable as ticket language changes.
 - Class imbalance: a real dataset may overrepresent common ticket types and underperform
   on rare categories.
@@ -59,9 +63,11 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - [x] Health and metrics endpoints
 - [x] Request latency and count metrics
 - [x] Prediction count by class
+- [x] CLI and API quality gate for labeled-ticket release readiness
+- [x] Tracked Markdown quality report in `reports/quality_gate_report.md`
 - [x] Tests for data, training, model loading, and API behavior
 - [x] Dockerfile and Docker Compose
-- [x] GitHub Actions CI
+- [x] GitHub Actions CI template
 - [x] Kubernetes deployment, service, config, and HPA manifests
 - [x] Terraform infrastructure skeleton
 - [x] Documentation for local and deployment workflows
@@ -80,5 +86,4 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 5. Add a Prometheus/Grafana dashboard and alert rules.
 6. Add CI security checks such as dependency scanning and container image scanning.
 7. Deploy behind an ALB or API gateway with TLS, auth, and rate limits.
-8. Add monitoring for prediction confidence, drift, and class distribution shifts.
-
+8. Extend the quality gate into drift and class-distribution dashboards.

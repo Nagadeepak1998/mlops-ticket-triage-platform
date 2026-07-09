@@ -10,6 +10,9 @@ __pycache__/
 data/generated/
 models/
 reports/
+!reports/
+reports/*
+!reports/quality_gate_report.md
 
 # Local environment
 .env
@@ -21,4 +24,3 @@ infra/terraform/.terraform/
 infra/terraform/.terraform.lock.hcl
 infra/terraform/terraform.tfstate*
 infra/terraform/*.tfplan
-

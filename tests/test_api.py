@@ -52,3 +52,46 @@ def test_predict_endpoint_validates_short_text() -> None:
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
 
+
+def test_quality_evaluate_endpoint_returns_gate_decision(tmp_path: Path) -> None:
+    model_path = _write_test_model(tmp_path / "ticket_classifier.joblib")
+
+    with TestClient(app) as client:
+        classifier = TicketClassifier(model_path)
+        classifier.load()
+        client.app.state.classifier = classifier
+
+        response = client.post(
+            "/quality/evaluate",
+            json={
+                "thresholds": {"min_confidence": 0.0},
+                "examples": [
+                    {
+                        "text": "I was charged twice for this month's subscription invoice.",
+                        "expected_category": "billing",
+                    },
+                    {
+                        "text": "The API is timing out and the dashboard shows server errors.",
+                        "expected_category": "technical_issue",
+                    },
+                    {
+                        "text": "I cannot log into my account after the password reset.",
+                        "expected_category": "account_access",
+                    },
+                    {
+                        "text": "Please add a PDF export option to analytics reports.",
+                        "expected_category": "feature_request",
+                    },
+                    {
+                        "text": "I have a general question about the documentation page.",
+                        "expected_category": "other",
+                    },
+                ],
+            },
+        )
+
+    payload = response.json()
+    assert response.status_code == 200
+    assert payload["status"] == "pass"
+    assert payload["reviewed_tickets"] == 5
+    assert payload["failed_tickets"] == 0

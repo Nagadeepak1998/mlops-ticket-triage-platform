@@ -27,3 +27,8 @@ MODEL_LOAD_FAILURES_TOTAL = Counter(
     "Total model artifact loading failures.",
 )
 
+QUALITY_GATE_REVIEWS_TOTAL = Counter(
+    "ticket_triage_quality_gate_reviews_total",
+    "Total ticket triage quality gate reviews by status.",
+    ["status"],
+)

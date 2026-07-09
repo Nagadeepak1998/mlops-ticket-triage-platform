@@ -20,9 +20,18 @@ from app.metrics import (
     HTTP_REQUESTS_TOTAL,
     MODEL_LOAD_FAILURES_TOTAL,
     MODEL_PREDICTIONS_TOTAL,
+    QUALITY_GATE_REVIEWS_TOTAL,
 )
 from app.model_loader import ModelLoadError, TicketClassifier
-from app.schemas import ErrorResponse, HealthResponse, PredictionResponse, TicketPredictionRequest
+from app.schemas import (
+    ErrorResponse,
+    HealthResponse,
+    PredictionResponse,
+    QualityGateRequest,
+    QualityGateResponse,
+    TicketPredictionRequest,
+)
+from ml.quality_gate import LabeledTicket, QualityThresholds, evaluate_quality_gate
 
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
@@ -153,6 +162,44 @@ async def predict(payload: TicketPredictionRequest, request: Request) -> Predict
         confidence=prediction.confidence,
         model_version=str(metadata.get("model_version", "unknown")),
         scores=prediction.scores,
+    )
+
+
+@app.post(
+    "/quality/evaluate",
+    response_model=QualityGateResponse,
+    responses={422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+async def evaluate_quality(payload: QualityGateRequest, request: Request) -> QualityGateResponse:
+    classifier: TicketClassifier = request.app.state.classifier
+    if not classifier.is_loaded:
+        try:
+            classifier.load()
+        except ModelLoadError as exc:
+            MODEL_LOAD_FAILURES_TOTAL.inc()
+            raise HTTPException(status_code=503, detail="Model artifact is not available") from exc
+
+    examples = [
+        LabeledTicket(text=example.text, expected_category=example.expected_category)
+        for example in payload.examples
+    ]
+    thresholds = QualityThresholds(**payload.thresholds.model_dump())
+    try:
+        report = evaluate_quality_gate(classifier, examples, thresholds)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    QUALITY_GATE_REVIEWS_TOTAL.labels(status=report.status).inc()
+    return QualityGateResponse(
+        status=report.status,
+        accuracy=report.accuracy,
+        macro_f1=report.macro_f1,
+        reviewed_tickets=report.reviewed_tickets,
+        failed_tickets=report.failed_tickets,
+        low_confidence_tickets=report.low_confidence_tickets,
+        low_confidence_rate=report.low_confidence_rate,
+        category_recall=report.category_recall,
+        findings=report.findings,
     )
 
 
