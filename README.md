@@ -23,18 +23,21 @@ flowchart LR
     C --> E[FastAPI inference service]
     E --> F[/predict]
     E --> G[/quality/evaluate]
-    E --> H[/health]
-    E --> I[/metrics]
-    C --> J[Quality gate CLI]
-    J --> K[Markdown readiness report]
-    I --> L[Prometheus scrape]
-    E --> M[Docker image]
-    M --> N[Docker Compose]
-    M --> O[Kubernetes]
-    M --> P[AWS ECS via Terraform skeleton]
-    Q[GitHub Actions template] --> B
-    Q --> R[pytest and ruff]
-    Q --> M
+    E --> H[/routing/review]
+    E --> I[/health]
+    E --> J[/metrics]
+    C --> K[Quality gate CLI]
+    K --> L[Markdown readiness report]
+    C --> M[Routing review CLI]
+    M --> N[Queue/SLA report]
+    J --> O[Prometheus scrape]
+    E --> P[Docker image]
+    P --> Q[Docker Compose]
+    P --> R[Kubernetes]
+    P --> S[AWS ECS via Terraform skeleton]
+    T[GitHub Actions template] --> B
+    T --> U[pytest and ruff]
+    T --> P
 ```
 
 ## Technical Architecture
@@ -44,6 +47,7 @@ flowchart LR
 - **Artifact:** joblib bundle with model and metadata in `models/`
 - **API:** FastAPI service with typed request/response schemas
 - **Quality gates:** labeled-ticket evaluation through CLI and `POST /quality/evaluate`
+- **Routing review:** batch queue/SLA assignment through CLI and `POST /routing/review`
 - **Observability:** Prometheus-compatible `/metrics`, health checks, structured logs
 - **Automation:** Makefile, pytest, ruff, GitHub Actions template
 - **Packaging:** Dockerfile and Docker Compose
@@ -98,6 +102,25 @@ Tracked reviewer artifact:
 
 API parity is available through `POST /quality/evaluate` for online release
 checks against the loaded model.
+
+## Run the Ticket Routing Review
+
+The repo includes a deterministic unlabeled-ticket manifest in
+`samples/routing_review_manifest.json`. The review scores each ticket, assigns the
+operational queue and owner, applies confidence and priority rules, and writes JSON
+plus Markdown reports.
+
+```bash
+make routing-review
+```
+
+Tracked reviewer artifact:
+
+- `reports/routing_review_report.md`
+
+API parity is available through `POST /routing/review` for online batch routing checks.
+The endpoint is useful for pre-routing review queues where low-confidence or urgent
+tickets should stay under human control.
 
 ## Run the API Locally
 
@@ -223,6 +246,7 @@ The API exposes Prometheus-compatible metrics at `/metrics`, including:
 - `model_predictions_total`
 - `model_load_failures_total`
 - `ticket_triage_quality_gate_reviews_total`
+- `ticket_triage_routing_reviews_total`
 
 Prediction logs do not store raw ticket text by default. They include category,
 confidence, text length, and a short SHA-256 fingerprint. Set
@@ -255,6 +279,7 @@ confidence, text length, and a short SHA-256 fingerprint. Set
 - Metrics report generation
 - Model loading smoke tests
 - Model quality gate for release readiness
+- Batch routing review for queue, owner, SLA, and human-review decisions
 - Inference service health checks
 - Monitoring hooks for runtime and prediction behavior
 

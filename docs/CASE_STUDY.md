@@ -25,6 +25,8 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - **Prometheus metrics** expose request counts, latency, load failures, and prediction counts.
 - **A model quality gate** evaluates labeled tickets before release and produces a Markdown
   readiness report that reviewers can inspect without rerunning the service.
+- **A routing review gate** scores unlabeled tickets, maps them to owner queues and SLA
+  targets, and keeps low-confidence or urgent cases under human review.
 - **Docker and Docker Compose** make the service portable for local and CI runs.
 - **Kubernetes manifests** define deployment, service discovery, probes, resources, and HPA.
 - **Terraform AWS ECS skeleton** shows how container infrastructure can be provisioned.
@@ -47,6 +49,8 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - Invalid input: FastAPI validation returns a structured 422 response.
 - Quality regression: `make quality-gate` exits non-zero when accuracy, macro F1,
   per-category recall, or confidence thresholds are missed.
+- Routing risk: `make routing-review` flags low-confidence and urgent tickets before
+  automatic queue assignment.
 - Model drift: predictions may become less reliable as ticket language changes.
 - Class imbalance: a real dataset may overrepresent common ticket types and underperform
   on rare categories.
@@ -65,6 +69,8 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - [x] Prediction count by class
 - [x] CLI and API quality gate for labeled-ticket release readiness
 - [x] Tracked Markdown quality report in `reports/quality_gate_report.md`
+- [x] CLI and API routing review for queue, owner, SLA, and human-review decisions
+- [x] Tracked Markdown routing report in `reports/routing_review_report.md`
 - [x] Tests for data, training, model loading, and API behavior
 - [x] Dockerfile and Docker Compose
 - [x] GitHub Actions CI template

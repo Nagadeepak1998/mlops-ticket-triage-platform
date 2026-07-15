@@ -61,6 +61,58 @@ class QualityGateResponse(BaseModel):
     findings: list[str]
 
 
+class TicketRoutingRequest(BaseModel):
+    ticket_id: str = Field(..., min_length=1, max_length=100)
+    text: str = Field(..., min_length=settings.min_text_length, max_length=5000)
+    priority: str = Field("normal", min_length=1, max_length=50)
+    customer_tier: str = Field("standard", min_length=1, max_length=50)
+
+    @field_validator("text", "priority", "customer_tier")
+    @classmethod
+    def values_must_not_be_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("value must not be blank")
+        return cleaned
+
+
+class RoutingPolicyRequest(BaseModel):
+    min_auto_route_confidence: float = Field(0.62, ge=0.0, le=1.0)
+    priority_review_confidence: float = Field(0.78, ge=0.0, le=1.0)
+    urgent_priorities: tuple[str, ...] = ("critical", "high")
+    urgent_keywords: tuple[str, ...] = ("urgent", "outage", "blocked", "down", "failed")
+
+
+class RoutingReviewRequest(BaseModel):
+    tickets: list[TicketRoutingRequest] = Field(..., min_length=1)
+    policy: RoutingPolicyRequest = Field(default_factory=RoutingPolicyRequest)
+
+
+class RoutedTicketResponse(BaseModel):
+    ticket_id: str
+    predicted_category: str
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    queue: str
+    owner: str
+    sla_hours: int
+    decision: str
+    reason: str
+    priority: str
+    customer_tier: str
+
+
+class RoutingReviewResponse(BaseModel):
+    status: str
+    reviewed_tickets: int
+    auto_routed_tickets: int
+    human_review_tickets: int
+    priority_review_tickets: int
+    queue_counts: dict[str, int]
+    category_counts: dict[str, int]
+    routed_tickets: list[RoutedTicketResponse]
+    findings: list[str]
+
+
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool

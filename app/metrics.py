@@ -32,3 +32,9 @@ QUALITY_GATE_REVIEWS_TOTAL = Counter(
     "Total ticket triage quality gate reviews by status.",
     ["status"],
 )
+
+ROUTING_REVIEWS_TOTAL = Counter(
+    "ticket_triage_routing_reviews_total",
+    "Total ticket triage routing reviews by status.",
+    ["status"],
+)

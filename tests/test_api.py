@@ -95,3 +95,43 @@ def test_quality_evaluate_endpoint_returns_gate_decision(tmp_path: Path) -> None
     assert payload["status"] == "pass"
     assert payload["reviewed_tickets"] == 5
     assert payload["failed_tickets"] == 0
+
+
+def test_routing_review_endpoint_returns_batch_queue_decisions(tmp_path: Path) -> None:
+    model_path = _write_test_model(tmp_path / "ticket_classifier.joblib")
+
+    with TestClient(app) as client:
+        classifier = TicketClassifier(model_path)
+        classifier.load()
+        client.app.state.classifier = classifier
+
+        response = client.post(
+            "/routing/review",
+            json={
+                "policy": {
+                    "min_auto_route_confidence": 0.0,
+                    "priority_review_confidence": 1.0,
+                },
+                "tickets": [
+                    {
+                        "ticket_id": "SUP-101",
+                        "text": "I was charged twice for this month's subscription invoice.",
+                        "priority": "normal",
+                        "customer_tier": "standard",
+                    },
+                    {
+                        "ticket_id": "SUP-102",
+                        "text": "Urgent: the API is timing out and our dashboard is down.",
+                        "priority": "high",
+                        "customer_tier": "enterprise",
+                    },
+                ],
+            },
+        )
+
+    payload = response.json()
+    assert response.status_code == 200
+    assert payload["status"] == "review"
+    assert payload["reviewed_tickets"] == 2
+    assert payload["priority_review_tickets"] == 1
+    assert payload["routed_tickets"][0]["queue"]

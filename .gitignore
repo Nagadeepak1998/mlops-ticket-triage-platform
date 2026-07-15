@@ -13,6 +13,7 @@ reports/
 !reports/
 reports/*
 !reports/quality_gate_report.md
+!reports/routing_review_report.md
 
 # Local environment
 .env

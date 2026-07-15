@@ -21,6 +21,7 @@ from app.metrics import (
     MODEL_LOAD_FAILURES_TOTAL,
     MODEL_PREDICTIONS_TOTAL,
     QUALITY_GATE_REVIEWS_TOTAL,
+    ROUTING_REVIEWS_TOTAL,
 )
 from app.model_loader import ModelLoadError, TicketClassifier
 from app.schemas import (
@@ -29,9 +30,12 @@ from app.schemas import (
     PredictionResponse,
     QualityGateRequest,
     QualityGateResponse,
+    RoutingReviewRequest,
+    RoutingReviewResponse,
     TicketPredictionRequest,
 )
 from ml.quality_gate import LabeledTicket, QualityThresholds, evaluate_quality_gate
+from ml.routing_review import RoutingPolicy, TicketForRouting, review_ticket_routing
 
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
@@ -199,6 +203,66 @@ async def evaluate_quality(payload: QualityGateRequest, request: Request) -> Qua
         low_confidence_tickets=report.low_confidence_tickets,
         low_confidence_rate=report.low_confidence_rate,
         category_recall=report.category_recall,
+        findings=report.findings,
+    )
+
+
+@app.post(
+    "/routing/review",
+    response_model=RoutingReviewResponse,
+    responses={422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+async def review_routing(
+    payload: RoutingReviewRequest,
+    request: Request,
+) -> RoutingReviewResponse:
+    classifier: TicketClassifier = request.app.state.classifier
+    if not classifier.is_loaded:
+        try:
+            classifier.load()
+        except ModelLoadError as exc:
+            MODEL_LOAD_FAILURES_TOTAL.inc()
+            raise HTTPException(status_code=503, detail="Model artifact is not available") from exc
+
+    tickets = [
+        TicketForRouting(
+            ticket_id=item.ticket_id,
+            text=item.text,
+            priority=item.priority.lower(),
+            customer_tier=item.customer_tier.lower(),
+        )
+        for item in payload.tickets
+    ]
+    policy = RoutingPolicy(**payload.policy.model_dump())
+    try:
+        report = review_ticket_routing(classifier, tickets, policy)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    ROUTING_REVIEWS_TOTAL.labels(status=report.status).inc()
+    return RoutingReviewResponse(
+        status=report.status,
+        reviewed_tickets=report.reviewed_tickets,
+        auto_routed_tickets=report.auto_routed_tickets,
+        human_review_tickets=report.human_review_tickets,
+        priority_review_tickets=report.priority_review_tickets,
+        queue_counts=report.queue_counts,
+        category_counts=report.category_counts,
+        routed_tickets=[
+            {
+                "ticket_id": item.ticket_id,
+                "predicted_category": item.predicted_category,
+                "confidence": item.confidence,
+                "queue": item.queue,
+                "owner": item.owner,
+                "sla_hours": item.sla_hours,
+                "decision": item.decision,
+                "reason": item.reason,
+                "priority": item.priority,
+                "customer_tier": item.customer_tier,
+            }
+            for item in report.routed_tickets
+        ],
         findings=report.findings,
     )
 

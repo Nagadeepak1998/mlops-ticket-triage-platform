@@ -9,7 +9,7 @@ PORT ?= 8000
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup generate-data train quality-gate test lint run docker-build docker-up clean
+.PHONY: help setup generate-data train quality-gate routing-review test lint run docker-build docker-up clean
 
 help:
 	@echo "Targets:"
@@ -17,6 +17,7 @@ help:
 	@echo "  make generate-data Generate synthetic support ticket data"
 	@echo "  make train         Train model and write models/ + reports/"
 	@echo "  make quality-gate  Evaluate labeled tickets and write quality reports"
+	@echo "  make routing-review Review unlabeled ticket routing and write reports"
 	@echo "  make test          Run pytest suite"
 	@echo "  make lint          Run ruff checks"
 	@echo "  make run           Run FastAPI service on PORT=$${PORT:-8000}"
@@ -46,6 +47,12 @@ quality-gate: train
 		--json-output reports/quality_gate_report.json \
 		--markdown-output reports/quality_gate_report.md \
 		--fail-on-block
+
+routing-review: train
+	$(PY) -m ml.routing_review \
+		--manifest samples/routing_review_manifest.json \
+		--json-output reports/routing_review_report.json \
+		--markdown-output reports/routing_review_report.md
 
 test: setup
 	$(PYTEST) -q
