@@ -9,7 +9,7 @@ PORT ?= 8000
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup generate-data train quality-gate routing-review test lint run docker-build docker-up clean
+.PHONY: help setup generate-data train quality-gate routing-review artifact-promotion test lint run docker-build docker-up clean
 
 help:
 	@echo "Targets:"
@@ -18,6 +18,7 @@ help:
 	@echo "  make train         Train model and write models/ + reports/"
 	@echo "  make quality-gate  Evaluate labeled tickets and write quality reports"
 	@echo "  make routing-review Review unlabeled ticket routing and write reports"
+	@echo "  make artifact-promotion Build an auditable model promotion record"
 	@echo "  make test          Run pytest suite"
 	@echo "  make lint          Run ruff checks"
 	@echo "  make run           Run FastAPI service on PORT=$${PORT:-8000}"
@@ -53,6 +54,14 @@ routing-review: train
 		--manifest samples/routing_review_manifest.json \
 		--json-output reports/routing_review_report.json \
 		--markdown-output reports/routing_review_report.md
+
+artifact-promotion: quality-gate
+	$(PY) -m ml.artifact_promotion \
+		--manifest samples/artifact_promotion_manifest.json \
+		--reference-time 2026-07-23T16:00:00Z \
+		--json-output reports/artifact_promotion_report.json \
+		--markdown-output reports/artifact_promotion_report.md \
+		--fail-on-block
 
 test: setup
 	$(PYTEST) -q

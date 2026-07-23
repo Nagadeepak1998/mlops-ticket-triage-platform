@@ -1,0 +1,11 @@
+{
+  "model_path": "models/ticket_classifier.joblib",
+  "dataset_path": "data/generated/support_tickets.csv",
+  "metrics_path": "reports/training_metrics.json",
+  "quality_report_path": "reports/quality_gate_report.json",
+  "trained_by": "ml-training-pipeline",
+  "approved_by": "platform-release-manager",
+  "approval_ticket": "CHG-2026-0723",
+  "approved_at": "2026-07-23T15:00:00Z",
+  "target_environment": "staging"
+}

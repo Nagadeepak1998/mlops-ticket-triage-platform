@@ -27,6 +27,9 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
   readiness report that reviewers can inspect without rerunning the service.
 - **A routing review gate** scores unlabeled tickets, maps them to owner queues and SLA
   targets, and keeps low-confidence or urgent cases under human review.
+- **An artifact promotion gate** hashes the model, dataset, training metrics, and quality
+  report; binds them to the source commit and target environment; and requires a fresh,
+  independent approval with a change ticket.
 - **Docker and Docker Compose** make the service portable for local and CI runs.
 - **Kubernetes manifests** define deployment, service discovery, probes, resources, and HPA.
 - **Terraform AWS ECS skeleton** shows how container infrastructure can be provisioned.
@@ -51,6 +54,9 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
   per-category recall, or confidence thresholds are missed.
 - Routing risk: `make routing-review` flags low-confidence and urgent tickets before
   automatic queue assignment.
+- Promotion risk: `make artifact-promotion` blocks failed quality evidence, malformed
+  digests, stale or future approvals, same-person training and approval, and unsupported
+  target environments.
 - Model drift: predictions may become less reliable as ticket language changes.
 - Class imbalance: a real dataset may overrepresent common ticket types and underperform
   on rare categories.
@@ -71,6 +77,8 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - [x] Tracked Markdown quality report in `reports/quality_gate_report.md`
 - [x] CLI and API routing review for queue, owner, SLA, and human-review decisions
 - [x] Tracked Markdown routing report in `reports/routing_review_report.md`
+- [x] CLI and API artifact promotion review with immutable evidence fingerprints
+- [x] Tracked Markdown promotion record in `reports/artifact_promotion_report.md`
 - [x] Tests for data, training, model loading, and API behavior
 - [x] Dockerfile and Docker Compose
 - [x] GitHub Actions CI template
@@ -78,7 +86,7 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 - [x] Terraform infrastructure skeleton
 - [x] Documentation for local and deployment workflows
 - [ ] Real labeled support ticket dataset
-- [ ] Model registry and promotion gates
+- [ ] External model registry integration and automated rollback
 - [ ] Canary deployment strategy
 - [ ] Data drift and model quality dashboards
 - [ ] Authentication and rate limiting for the API
@@ -86,7 +94,7 @@ that classifies tickets into `billing`, `technical_issue`, `account_access`,
 ## What I Would Improve Next
 
 1. Replace synthetic data with a labeled, privacy-reviewed ticket dataset.
-2. Add MLflow or another model registry for versioning, approval, and rollback.
+2. Connect the promotion contract to MLflow or another registry for versioning and rollback.
 3. Add data validation with schema checks before training.
 4. Add a batch inference job for historical ticket backfills.
 5. Add a Prometheus/Grafana dashboard and alert rules.

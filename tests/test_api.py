@@ -135,3 +135,30 @@ def test_routing_review_endpoint_returns_batch_queue_decisions(tmp_path: Path) -
     assert payload["reviewed_tickets"] == 2
     assert payload["priority_review_tickets"] == 1
     assert payload["routed_tickets"][0]["queue"]
+
+
+def test_artifact_promotion_endpoint_returns_ready_decision() -> None:
+    with TestClient(app) as client:
+        response = client.post(
+            "/artifacts/promotion-review",
+            json={
+                "reference_time": "2026-07-23T16:00:00Z",
+                "evidence": {
+                    "model_version": "20260723150000",
+                    "model_sha256": "a" * 64,
+                    "dataset_sha256": "b" * 64,
+                    "metrics_sha256": "c" * 64,
+                    "quality_report_sha256": "d" * 64,
+                    "source_commit": "e" * 40,
+                    "quality_status": "pass",
+                    "trained_by": "ml-training-pipeline",
+                    "approved_by": "platform-release-manager",
+                    "approval_ticket": "CHG-2026-0723",
+                    "approved_at": "2026-07-23T15:00:00Z",
+                    "target_environment": "staging",
+                },
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"

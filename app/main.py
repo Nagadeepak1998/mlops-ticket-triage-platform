@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -16,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config import settings
 from app.logging_config import configure_logging, text_fingerprint
 from app.metrics import (
+    ARTIFACT_PROMOTION_REVIEWS_TOTAL,
     HTTP_REQUEST_LATENCY_SECONDS,
     HTTP_REQUESTS_TOTAL,
     MODEL_LOAD_FAILURES_TOTAL,
@@ -25,6 +27,8 @@ from app.metrics import (
 )
 from app.model_loader import ModelLoadError, TicketClassifier
 from app.schemas import (
+    ArtifactPromotionRequest,
+    ArtifactPromotionResponse,
     ErrorResponse,
     HealthResponse,
     PredictionResponse,
@@ -34,6 +38,7 @@ from app.schemas import (
     RoutingReviewResponse,
     TicketPredictionRequest,
 )
+from ml.artifact_promotion import PromotionEvidence, evaluate_promotion
 from ml.quality_gate import LabeledTicket, QualityThresholds, evaluate_quality_gate
 from ml.routing_review import RoutingPolicy, TicketForRouting, review_ticket_routing
 
@@ -57,7 +62,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="MLOps Ticket Triage Platform",
     description="Support ticket classification API with training, metrics, and deployment assets.",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -263,6 +268,40 @@ async def review_routing(
             }
             for item in report.routed_tickets
         ],
+        findings=report.findings,
+    )
+
+
+@app.post(
+    "/artifacts/promotion-review",
+    response_model=ArtifactPromotionResponse,
+    responses={422: {"model": ErrorResponse}},
+)
+async def review_artifact_promotion(
+    payload: ArtifactPromotionRequest,
+) -> ArtifactPromotionResponse:
+    try:
+        reference_time = datetime.fromisoformat(
+            payload.reference_time.replace("Z", "+00:00")
+        )
+        report = evaluate_promotion(
+            PromotionEvidence(**payload.evidence.model_dump()),
+            reference_time=reference_time,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    ARTIFACT_PROMOTION_REVIEWS_TOTAL.labels(
+        status=report.status,
+        target_environment=report.target_environment,
+    ).inc()
+    return ArtifactPromotionResponse(
+        status=report.status,
+        promotion_id=report.promotion_id,
+        evidence_fingerprint=report.evidence_fingerprint,
+        model_version=report.model_version,
+        source_commit=report.source_commit,
+        target_environment=report.target_environment,
         findings=report.findings,
     )
 

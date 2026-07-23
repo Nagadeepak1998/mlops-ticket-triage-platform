@@ -113,6 +113,36 @@ class RoutingReviewResponse(BaseModel):
     findings: list[str]
 
 
+class PromotionEvidenceRequest(BaseModel):
+    model_version: str = Field(..., min_length=1)
+    model_sha256: str = Field(..., min_length=64, max_length=64)
+    dataset_sha256: str = Field(..., min_length=64, max_length=64)
+    metrics_sha256: str = Field(..., min_length=64, max_length=64)
+    quality_report_sha256: str = Field(..., min_length=64, max_length=64)
+    source_commit: str = Field(..., min_length=40, max_length=40)
+    quality_status: str
+    trained_by: str = Field(..., min_length=1)
+    approved_by: str = Field(..., min_length=1)
+    approval_ticket: str = Field(..., min_length=1)
+    approved_at: str
+    target_environment: str
+
+
+class ArtifactPromotionRequest(BaseModel):
+    evidence: PromotionEvidenceRequest
+    reference_time: str
+
+
+class ArtifactPromotionResponse(BaseModel):
+    status: str
+    promotion_id: str
+    evidence_fingerprint: str
+    model_version: str
+    source_commit: str
+    target_environment: str
+    findings: list[str]
+
+
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool

@@ -28,3 +28,6 @@ jobs:
 
       - name: Train and run quality gate
         run: make quality-gate
+
+      - name: Build artifact promotion evidence
+        run: make artifact-promotion

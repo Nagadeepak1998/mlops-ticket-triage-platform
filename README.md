@@ -24,20 +24,23 @@ flowchart LR
     E --> F[/predict]
     E --> G[/quality/evaluate]
     E --> H[/routing/review]
-    E --> I[/health]
-    E --> J[/metrics]
+    E --> I[/artifacts/promotion-review]
+    E --> J[/health]
+    E --> X[/metrics]
     C --> K[Quality gate CLI]
     K --> L[Markdown readiness report]
     C --> M[Routing review CLI]
     M --> N[Queue/SLA report]
-    J --> O[Prometheus scrape]
-    E --> P[Docker image]
-    P --> Q[Docker Compose]
-    P --> R[Kubernetes]
-    P --> S[AWS ECS via Terraform skeleton]
-    T[GitHub Actions template] --> B
-    T --> U[pytest and ruff]
-    T --> P
+    C --> O[Artifact promotion CLI]
+    O --> P[Immutable promotion record]
+    X --> Q[Prometheus scrape]
+    E --> R[Docker image]
+    R --> S[Docker Compose]
+    R --> T[Kubernetes]
+    R --> U[AWS ECS via Terraform skeleton]
+    V[GitHub Actions template] --> B
+    V --> W[pytest and ruff]
+    V --> R
 ```
 
 ## Technical Architecture
@@ -48,6 +51,8 @@ flowchart LR
 - **API:** FastAPI service with typed request/response schemas
 - **Quality gates:** labeled-ticket evaluation through CLI and `POST /quality/evaluate`
 - **Routing review:** batch queue/SLA assignment through CLI and `POST /routing/review`
+- **Artifact promotion:** immutable model/data/metrics/quality digests plus independent
+  approval checks through CLI and `POST /artifacts/promotion-review`
 - **Observability:** Prometheus-compatible `/metrics`, health checks, structured logs
 - **Automation:** Makefile, pytest, ruff, GitHub Actions template
 - **Packaging:** Dockerfile and Docker Compose
@@ -121,6 +126,26 @@ Tracked reviewer artifact:
 API parity is available through `POST /routing/review` for online batch routing checks.
 The endpoint is useful for pre-routing review queues where low-confidence or urgent
 tickets should stay under human control.
+
+## Review a Model Artifact Promotion
+
+The promotion gate binds the model, training dataset, metrics, quality report, source
+commit, target environment, change ticket, and independent approval into one
+deterministic evidence fingerprint and promotion ID.
+
+```bash
+make artifact-promotion
+```
+
+Tracked reviewer artifact:
+
+- `reports/artifact_promotion_report.md`
+
+The sample is pinned to an explicit reference time so its approval-age result is
+reproducible. API parity is available through `POST /artifacts/promotion-review`;
+the Prometheus counter records decisions by status and target environment. This is
+an auditable local promotion contract, not a claim that an external registry or
+production environment was changed.
 
 ## Run the API Locally
 
@@ -247,6 +272,7 @@ The API exposes Prometheus-compatible metrics at `/metrics`, including:
 - `model_load_failures_total`
 - `ticket_triage_quality_gate_reviews_total`
 - `ticket_triage_routing_reviews_total`
+- `ticket_triage_artifact_promotion_reviews_total`
 
 Prediction logs do not store raw ticket text by default. They include category,
 confidence, text length, and a short SHA-256 fingerprint. Set
@@ -280,6 +306,8 @@ confidence, text length, and a short SHA-256 fingerprint. Set
 - Model loading smoke tests
 - Model quality gate for release readiness
 - Batch routing review for queue, owner, SLA, and human-review decisions
+- Reproducible model, dataset, metrics, and quality-report provenance
+- Independent, time-bounded artifact promotion approvals and immutable decision IDs
 - Inference service health checks
 - Monitoring hooks for runtime and prediction behavior
 
@@ -294,7 +322,7 @@ confidence, text length, and a short SHA-256 fingerprint. Set
 ## Future Improvements
 
 - Replace synthetic data with labeled, privacy-reviewed real tickets.
-- Add MLflow or another model registry for artifact promotion and rollback.
+- Connect the promotion contract to MLflow or another model registry and rollback workflow.
 - Add drift monitoring for class distribution and confidence changes.
 - Add authentication, authorization, and rate limiting.
 - Add a Grafana dashboard and alert rules.

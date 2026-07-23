@@ -38,3 +38,9 @@ ROUTING_REVIEWS_TOTAL = Counter(
     "Total ticket triage routing reviews by status.",
     ["status"],
 )
+
+ARTIFACT_PROMOTION_REVIEWS_TOTAL = Counter(
+    "ticket_triage_artifact_promotion_reviews_total",
+    "Total model artifact promotion reviews by status and target environment.",
+    ["status", "target_environment"],
+)
